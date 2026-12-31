@@ -13,7 +13,11 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.net.HttpURLConnection
 import java.net.InetSocketAddress
 import java.net.Proxy
+import java.io.File
 import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
  * Periodically measures the real download throughput of the currently
@@ -30,6 +34,7 @@ class SpeedPatrolModule(service: Service) : Module<Unit>(service) {
     private val manager = ClashManager(service)
 
     override suspend fun run() {
+        patrolLog("module started, enabled=${store.speedPatrolEnabled}")
         // Let the profile finish loading before the first check.
         delay(INITIAL_DELAY_MS)
 
@@ -39,7 +44,7 @@ class SpeedPatrolModule(service: Service) : Module<Unit>(service) {
                     patrolOnce()
                 }
             } catch (e: Exception) {
-                Log.w("SpeedPatrol: ${e.message}", e)
+                patrolLog("error: ${e.message}")
             }
 
             delay(store.speedPatrolIntervalMinutes.coerceAtLeast(5) * 60_000L)
@@ -48,19 +53,19 @@ class SpeedPatrolModule(service: Service) : Module<Unit>(service) {
 
     private suspend fun patrolOnce() {
         val groupName = resolveGroupName() ?: run {
-            Log.w("SpeedPatrol: no patrol group found, skip")
+            patrolLog("SpeedPatrol: no patrol group found, skip")
             return
         }
 
         val group = manager.queryProxyGroup(groupName, ProxySort.Default)
         if (group.proxies.none { !it.isGroup }) {
-            Log.w("SpeedPatrol: group $groupName has no leaf nodes, skip")
+            patrolLog("SpeedPatrol: group $groupName has no leaf nodes, skip")
             return
         }
 
         val threshold = store.speedPatrolThresholdKbps * 1024L
         val current = measureThroughput(SCREEN_BYTES, SCREEN_TIMEOUT_MS)
-        Log.i(
+        patrolLog(
             "SpeedPatrol: group=$groupName now=${group.now} " +
                 "speed=${current / 1024}KB/s threshold=${threshold / 1024}KB/s"
         )
@@ -71,7 +76,7 @@ class SpeedPatrolModule(service: Service) : Module<Unit>(service) {
     }
 
     private suspend fun fullScan(groupName: String, originalNow: String, baseline: Long) {
-        Log.i("SpeedPatrol: below threshold, full scan of $groupName")
+        patrolLog("SpeedPatrol: below threshold, full scan of $groupName")
 
         // Delay filter first: health-check the whole group, keep alive leaves.
         withTimeoutOrNull(HEALTH_CHECK_TIMEOUT_MS) {
@@ -84,7 +89,7 @@ class SpeedPatrolModule(service: Service) : Module<Unit>(service) {
             .take(MAX_CANDIDATES)
 
         if (alive.isEmpty()) {
-            Log.w("SpeedPatrol: no alive candidates, keep $originalNow")
+            patrolLog("SpeedPatrol: no alive candidates, keep $originalNow")
             return
         }
 
@@ -98,7 +103,7 @@ class SpeedPatrolModule(service: Service) : Module<Unit>(service) {
             delay(SWITCH_SETTLE_MS)
             val speed = measureThroughput(SCREEN_BYTES, SCREEN_TIMEOUT_MS)
             traffic += SCREEN_BYTES
-            Log.i("SpeedPatrol: screen ${candidate.name} delay=${candidate.delay}ms speed=${speed / 1024}KB/s")
+            patrolLog("SpeedPatrol: screen ${candidate.name} delay=${candidate.delay}ms speed=${speed / 1024}KB/s")
 
             if (speed > 0) screened.add(candidate.name to speed)
         }
@@ -114,7 +119,7 @@ class SpeedPatrolModule(service: Service) : Module<Unit>(service) {
             delay(SWITCH_SETTLE_MS)
             val speed = measureThroughput(CONFIRM_BYTES, CONFIRM_TIMEOUT_MS)
             traffic += CONFIRM_BYTES
-            Log.i("SpeedPatrol: confirm $name speed=${speed / 1024}KB/s")
+            patrolLog("SpeedPatrol: confirm $name speed=${speed / 1024}KB/s")
 
             if (speed > bestSpeed) {
                 bestSpeed = speed
@@ -129,10 +134,10 @@ class SpeedPatrolModule(service: Service) : Module<Unit>(service) {
 
         if (accept) {
             manager.patchSelector(groupName, bestName!!)
-            Log.i("SpeedPatrol: switched $groupName -> $bestName (${bestSpeed / 1024}KB/s), traffic=${traffic / 1024}KB")
+            patrolLog("SpeedPatrol: switched $groupName -> $bestName (${bestSpeed / 1024}KB/s), traffic=${traffic / 1024}KB")
         } else {
             manager.patchSelector(groupName, originalNow)
-            Log.i("SpeedPatrol: no better node, restored $originalNow, traffic=${traffic / 1024}KB")
+            patrolLog("SpeedPatrol: no better node, restored $originalNow, traffic=${traffic / 1024}KB")
         }
     }
 
@@ -193,11 +198,24 @@ class SpeedPatrolModule(service: Service) : Module<Unit>(service) {
                     received * 1000 / elapsedMs
                 }
             } catch (e: Exception) {
-                Log.w("SpeedPatrol: measure failed: ${e.message}")
+                patrolLog("SpeedPatrol: measure failed: ${e.message}")
                 0L
             } finally {
                 connection?.disconnect()
             }
+        }
+    }
+
+    private fun patrolLog(message: String) {
+        Log.i("SpeedPatrol: $message")
+        try {
+            val dir = service.getExternalFilesDir(null) ?: service.filesDir
+            val file = File(dir, "speed-patrol.log")
+            if (file.exists() && file.length() > 512 * 1024) file.delete()
+            val time = SimpleDateFormat("MM-dd HH:mm:ss", Locale.US).format(Date())
+            file.appendText("$time $message\n")
+        } catch (e: Exception) {
+            Log.w("SpeedPatrol: write log failed: ${e.message}")
         }
     }
 
