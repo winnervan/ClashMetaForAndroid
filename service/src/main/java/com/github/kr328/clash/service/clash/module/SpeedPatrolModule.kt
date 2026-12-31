@@ -39,6 +39,7 @@ import java.util.Locale
 class SpeedPatrolModule(service: Service) : Module<Unit>(service) {
     private val store = ServiceStore(service)
     private val manager = ClashManager(service)
+    private var logUri: Uri? = null
 
     override suspend fun run() {
         patrolLog("module started, enabled=${store.speedPatrolEnabled}")
@@ -165,6 +166,14 @@ class SpeedPatrolModule(service: Service) : Module<Unit>(service) {
      * or 0 on any failure. Runs on IO; bounded by [timeoutMs] wall clock.
      */
     private suspend fun measureThroughput(bytes: Int, timeoutMs: Long): Long {
+        // Warm up first: after switching nodes the OpenVPN handshake is
+        // cold and would dominate a short download. Discard a small
+        // download, then measure on the warm connection.
+        downloadBytes(WARMUP_BYTES, timeoutMs)
+        return downloadBytes(bytes, timeoutMs)
+    }
+
+    private suspend fun downloadBytes(bytes: Int, timeoutMs: Long): Long {
         val port = Clash.queryOverride(Clash.OverrideSlot.Persist).mixedPort
             ?: store.speedPatrolMixedPort
 
@@ -206,7 +215,7 @@ class SpeedPatrolModule(service: Service) : Module<Unit>(service) {
                     received * 1000 / elapsedMs
                 }
             } catch (e: Exception) {
-                patrolLog("SpeedPatrol: measure failed: ${e.message}")
+                Log.w("SpeedPatrol: measure failed: ${e.message}")
                 0L
             } finally {
                 connection?.disconnect()
@@ -229,7 +238,7 @@ class SpeedPatrolModule(service: Service) : Module<Unit>(service) {
     private fun appendToDownloadLog(text: String) {
         val resolver = service.contentResolver
         val collection = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-        var uri: Uri? = null
+        var uri: Uri? = logUri
 
         resolver.query(
             collection,
@@ -254,6 +263,7 @@ class SpeedPatrolModule(service: Service) : Module<Unit>(service) {
         }
 
         uri?.let {
+            logUri = it
             resolver.openOutputStream(it, "wa")?.use { output ->
                 output.write(text.toByteArray())
             }
@@ -284,11 +294,12 @@ class SpeedPatrolModule(service: Service) : Module<Unit>(service) {
     companion object {
         private const val SPEED_URL = "https://speed.cloudflare.com/__down"
         private const val INITIAL_DELAY_MS = 60_000L
-        private const val SWITCH_SETTLE_MS = 1_500L
+        private const val SWITCH_SETTLE_MS = 3_000L
         private const val CONNECT_TIMEOUT_MS = 10_000
         private const val HEALTH_CHECK_TIMEOUT_MS = 60_000L
         private const val MAX_DELAY_MS = 3_000
         private const val MAX_CANDIDATES = 24
+        private const val WARMUP_BYTES = 256_000
         private const val SCREEN_BYTES = 1_500_000
         private const val SCREEN_TIMEOUT_MS = 8_000L
         private const val CONFIRM_BYTES = 8_000_000
