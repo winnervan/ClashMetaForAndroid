@@ -1,6 +1,14 @@
 package com.github.kr328.clash.service.clash.module
 
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.Service
+import android.content.ContentUris
+import android.content.ContentValues
+import android.net.Uri
+import android.os.Environment
+import android.provider.MediaStore
 import com.github.kr328.clash.common.log.Log
 import com.github.kr328.clash.core.Clash
 import com.github.kr328.clash.core.model.ProxySort
@@ -13,7 +21,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.net.HttpURLConnection
 import java.net.InetSocketAddress
 import java.net.Proxy
-import java.io.File
 import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -35,6 +42,7 @@ class SpeedPatrolModule(service: Service) : Module<Unit>(service) {
 
     override suspend fun run() {
         patrolLog("module started, enabled=${store.speedPatrolEnabled}")
+        notifyStarted()
         // Let the profile finish loading before the first check.
         delay(INITIAL_DELAY_MS)
 
@@ -209,13 +217,67 @@ class SpeedPatrolModule(service: Service) : Module<Unit>(service) {
     private fun patrolLog(message: String) {
         Log.i("SpeedPatrol: $message")
         try {
-            val dir = service.getExternalFilesDir(null) ?: service.filesDir
-            val file = File(dir, "speed-patrol.log")
-            if (file.exists() && file.length() > 512 * 1024) file.delete()
             val time = SimpleDateFormat("MM-dd HH:mm:ss", Locale.US).format(Date())
-            file.appendText("$time $message\n")
+            appendToDownloadLog("$time $message\n")
         } catch (e: Exception) {
             Log.w("SpeedPatrol: write log failed: ${e.message}")
+        }
+    }
+
+    // Append to Download/speed-patrol.log via MediaStore so the log is
+    // visible in any file manager without storage permissions.
+    private fun appendToDownloadLog(text: String) {
+        val resolver = service.contentResolver
+        val collection = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        var uri: Uri? = null
+
+        resolver.query(
+            collection,
+            arrayOf(MediaStore.Downloads._ID),
+            "${MediaStore.Downloads.DISPLAY_NAME} = ?",
+            arrayOf("speed-patrol.log"),
+            null
+        )?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val id = cursor.getLong(0)
+                uri = ContentUris.withAppendedId(collection, id)
+            }
+        }
+
+        if (uri == null) {
+            val values = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, "speed-patrol.log")
+                put(MediaStore.Downloads.MIME_TYPE, "text/plain")
+                put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOAD)
+            }
+            uri = resolver.insert(collection, values)
+        }
+
+        uri?.let {
+            resolver.openOutputStream(it, "wa")?.use { output ->
+                output.write(text.toByteArray())
+            }
+        }
+    }
+
+    private fun notifyStarted() {
+        try {
+            val manager = service.getSystemService(NotificationManager::class.java)
+            val channel = NotificationChannel(
+                "speed_patrol", "Speed Patrol", NotificationManager.IMPORTANCE_LOW
+            )
+            manager.createNotificationChannel(channel)
+
+            val notification = Notification.Builder(service, "speed_patrol")
+                .setSmallIcon(android.R.drawable.stat_sys_download_done)
+                .setContentTitle("SpeedPatrol")
+                .setContentText("巡检已启动，每小时测速")
+                .setAutoCancel(true)
+                .build()
+
+            manager.notify(0x5eed, notification)
+        } catch (e: Exception) {
+            Log.w("SpeedPatrol: notify failed: ${e.message}")
         }
     }
 
