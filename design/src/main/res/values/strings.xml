@@ -250,6 +250,10 @@
 
     <string name="dark_mode">Dark Mode</string>
 
+    <string name="speed_patrol">Speed Patrol</string>
+    <string name="speed_patrol_summary">Hourly download-speed check, auto-switch to fastest landing node</string>
+    <string name="speed_patrol_log">Speed Patrol Log</string>
+    <string name="speed_patrol_log_summary">Write patrol log to Download/speed-patrol.log</string>
     <string name="show_traffic">Show Traffic</string>
     <string name="show_traffic_summary">Auto refresh traffic in notification</string>
 

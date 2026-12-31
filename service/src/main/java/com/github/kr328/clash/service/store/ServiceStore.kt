@@ -88,6 +88,11 @@ class ServiceStore(context: Context) {
         defaultValue = 1024
     )
 
+    var speedPatrolLogEnabled by store.boolean(
+        key = "speed_patrol_log_enabled",
+        defaultValue = false
+    )
+
     var speedPatrolMixedPort by store.int(
         key = "speed_patrol_mixed_port",
         defaultValue = 7890

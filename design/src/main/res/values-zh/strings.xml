@@ -68,6 +68,10 @@
     <string name="rule_mode">规则模式</string>
     <string name="running">运行中</string>
     <string name="settings">设置</string>
+    <string name="speed_patrol">速度巡检</string>
+    <string name="speed_patrol_summary">每小时测下载速度，自动切换到最快落地节点</string>
+    <string name="speed_patrol_log">巡检日志</string>
+    <string name="speed_patrol_log_summary">把巡检日志写到 Download/speed-patrol.log</string>
     <string name="show_traffic">显示流量</string>
     <string name="show_traffic_summary">在通知中自动刷新流量</string>
     <string name="allow_clash_auto_restart">允许 Clash 自动重启</string>

@@ -92,9 +92,19 @@ class SpeedPatrolModule(service: Service) : Module<Unit>(service) {
             manager.healthCheck(groupName)
         }
 
+        // Follow the country of the current selection: JP自动/JP住宅-x
+        // scans only JP住宅 leaves, KR likewise. Unknown selection scans all.
+        val prefix = when {
+            "JP" in originalNow -> "JP住宅"
+            "KR" in originalNow -> "KR住宅"
+            else -> null
+        }
+        patrolLog("candidate prefix: ${prefix ?: "all"} (now=$originalNow)")
+
         val alive = manager.queryProxyGroup(groupName, ProxySort.Default)
             .proxies
             .filter { !it.isGroup && it.delay in 1..MAX_DELAY_MS }
+            .filter { prefix == null || it.name.startsWith(prefix) }
             .take(MAX_CANDIDATES)
 
         if (alive.isEmpty()) {
@@ -225,6 +235,7 @@ class SpeedPatrolModule(service: Service) : Module<Unit>(service) {
 
     private fun patrolLog(message: String) {
         Log.i("SpeedPatrol: $message")
+        if (!store.speedPatrolLogEnabled) return
         try {
             val time = SimpleDateFormat("MM-dd HH:mm:ss", Locale.US).format(Date())
             appendToDownloadLog("$time $message\n")

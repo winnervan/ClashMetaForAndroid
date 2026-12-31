@@ -91,6 +91,20 @@ class AppSettingsDesign(
             category(R.string.service)
 
             switch(
+                value = srvStore::speedPatrolEnabled,
+                icon = R.drawable.ic_baseline_flash_on,
+                title = R.string.speed_patrol,
+                summary = R.string.speed_patrol_summary
+            )
+
+            switch(
+                value = srvStore::speedPatrolLogEnabled,
+                icon = R.drawable.ic_baseline_view_list,
+                title = R.string.speed_patrol_log,
+                summary = R.string.speed_patrol_log_summary
+            )
+
+            switch(
                 value = srvStore::dynamicNotification,
                 icon = R.drawable.ic_baseline_domain,
                 title = R.string.show_traffic,
