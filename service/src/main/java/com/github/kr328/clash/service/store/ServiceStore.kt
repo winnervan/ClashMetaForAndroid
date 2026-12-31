@@ -65,4 +65,31 @@ class ServiceStore(context: Context) {
         key = "dynamic_notification",
         defaultValue = true
     )
+
+    // Speed patrol: measure real download throughput of the patrol group
+    // and auto-switch to the fastest leaf node when it drops too low.
+    var speedPatrolEnabled by store.boolean(
+        key = "speed_patrol_enabled",
+        defaultValue = true
+    )
+
+    var speedPatrolGroup by store.string(
+        key = "speed_patrol_group",
+        defaultValue = ""
+    )
+
+    var speedPatrolIntervalMinutes by store.int(
+        key = "speed_patrol_interval_minutes",
+        defaultValue = 60
+    )
+
+    var speedPatrolThresholdKbps by store.int(
+        key = "speed_patrol_threshold_kbps",
+        defaultValue = 1024
+    )
+
+    var speedPatrolMixedPort by store.int(
+        key = "speed_patrol_mixed_port",
+        defaultValue = 7890
+    )
 }
