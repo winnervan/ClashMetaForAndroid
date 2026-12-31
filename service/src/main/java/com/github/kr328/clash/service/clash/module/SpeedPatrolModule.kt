@@ -248,7 +248,7 @@ class SpeedPatrolModule(service: Service) : Module<Unit>(service) {
             val values = ContentValues().apply {
                 put(MediaStore.Downloads.DISPLAY_NAME, "speed-patrol.log")
                 put(MediaStore.Downloads.MIME_TYPE, "text/plain")
-                put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOAD)
+                put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
             }
             uri = resolver.insert(collection, values)
         }
